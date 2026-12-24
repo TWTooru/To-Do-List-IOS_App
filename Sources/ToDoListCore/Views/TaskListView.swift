@@ -9,6 +9,7 @@ public struct TaskListView: View {
     @State private var showingNewTaskSheet: Bool = false
     @State private var editingTask: TaskItem? = nil
     @State private var showingBatchSheet: Bool = false
+    @State private var confirmingDelete: Bool = false
 
     public init(store: TaskStore) {
         self.store = store
@@ -84,6 +85,10 @@ public struct TaskListView: View {
                     }
                 }
                 .listStyle(.plain)
+
+                if let batch = store.lastDeletion {
+                    UndoBanner(store: store, batch: batch)
+                }
 
                 if isSelectionMode && !selectedIDs.isEmpty {
                     batchActionBar
@@ -176,11 +181,21 @@ public struct TaskListView: View {
             .buttonStyle(.borderedProminent)
 
             Button("刪除", role: .destructive) {
-                store.batchDelete(ids: selectedIDs)
-                selectedIDs.removeAll()
-                isSelectionMode = false
+                confirmingDelete = true
             }
             .buttonStyle(.bordered)
+            .confirmationDialog(
+                "確定刪除 \(selectedIDs.count) 個任務？",
+                isPresented: $confirmingDelete,
+                titleVisibility: .visible
+            ) {
+                Button("刪除", role: .destructive) {
+                    store.batchDelete(ids: selectedIDs)
+                    selectedIDs.removeAll()
+                    isSelectionMode = false
+                }
+                Button("取消", role: .cancel) {}
+            }
         }
         .padding()
         .background(.bar)

@@ -1,11 +1,24 @@
 import Foundation
 import Observation
 
+/// 最近一次刪除的內容，供復原使用
+public struct DeletedBatch: Identifiable, Equatable, Sendable {
+    public struct Entry: Equatable, Sendable {
+        public let index: Int
+        public let task: TaskItem
+    }
+
+    public let id: UUID
+    public let entries: [Entry]
+}
+
 @MainActor
 @Observable
 public final class TaskStore {
     public private(set) var tasks: [TaskItem] = []
     public var availableTags: [TaskTag] = TaskTag.presets
+
+    public private(set) var lastDeletion: DeletedBatch?
 
     private let storageURL: URL
 
@@ -38,9 +51,23 @@ public final class TaskStore {
     }
 
     public func deleteTask(id: UUID) {
-        tasks.removeAll { $0.id == id }
+        batchDelete(ids: [id])
+    }
+
+    public func undoLastDeletion() {
+        guard let batch = lastDeletion else { return }
+        for entry in batch.entries.sorted(by: { $0.index < $1.index }) {
+            tasks.insert(entry.task, at: min(entry.index, tasks.count))
+        }
+        lastDeletion = nil
         normalizeSortOrder()
         save()
+    }
+
+    public func dismissUndo(id: UUID) {
+        if lastDeletion?.id == id {
+            lastDeletion = nil
+        }
     }
 
     // MARK: - Status Actions
@@ -109,6 +136,11 @@ public final class TaskStore {
     }
 
     public func batchDelete(ids: Set<UUID>) {
+        let entries = tasks.enumerated()
+            .filter { ids.contains($0.element.id) }
+            .map { DeletedBatch.Entry(index: $0.offset, task: $0.element) }
+        guard !entries.isEmpty else { return }
+        lastDeletion = DeletedBatch(id: UUID(), entries: entries)
         tasks.removeAll { ids.contains($0.id) }
         normalizeSortOrder()
         save()
