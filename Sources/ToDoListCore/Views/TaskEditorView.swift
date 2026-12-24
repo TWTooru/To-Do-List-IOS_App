@@ -4,12 +4,14 @@ public struct TaskEditorView: View {
     @Environment(\.dismiss) private var dismiss
     public var store: TaskStore
     public let existingTask: TaskItem?
+    private let onAdd: (TaskItem) -> Void
 
     @State private var draft: TaskDraft
 
-    public init(store: TaskStore, task: TaskItem?) {
+    public init(store: TaskStore, task: TaskItem?, onAdd: @escaping (TaskItem) -> Void = { _ in }) {
         self.store = store
         self.existingTask = task
+        self.onAdd = onAdd
         _draft = State(initialValue: TaskDraft(task: task))
     }
 
@@ -93,6 +95,7 @@ public struct TaskEditorView: View {
         let task = draft.makeTask(availableTags: store.availableTags)
         if existingTask == nil {
             store.addTask(task)
+            onAdd(task)
         } else {
             store.updateTask(task)
         }

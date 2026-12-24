@@ -64,4 +64,13 @@ struct BatchAndFilterTests {
         #expect(!TaskItem(title: "A", dueDate: past, status: .completed).isOverdue(at: now))
         #expect(!TaskItem(title: "A").isOverdue(at: now))
     }
+
+    @Test func revealingResetsFilterOnlyWhenTaskIsHidden() {
+        let task = TaskItem(title: "買書")
+        let matching = TaskFilter(status: .todo, searchText: "買")
+        #expect(matching.revealing(task) == matching)
+        #expect(TaskFilter(status: .completed).revealing(task) == TaskFilter())
+        #expect(TaskFilter(searchText: "報告").revealing(task) == TaskFilter())
+        #expect(TaskFilter(status: .completed, searchText: "買").revealing(task) == TaskFilter())
+    }
 }

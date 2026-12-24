@@ -17,7 +17,7 @@ public struct BatchEditView: View {
     @State private var removedTag: TaskTag = TaskTag.presets[0]
     @State private var applyDueDate: Bool = false
     @State private var clearDueDate: Bool = false
-    @State private var newDueDate: Date = Date()
+    @State private var newDueDate: Date = TaskDraft.defaultDueDate(now: Date())
     @State private var applyEstimate: Bool = false
     @State private var newEstimate: Int = 30
 

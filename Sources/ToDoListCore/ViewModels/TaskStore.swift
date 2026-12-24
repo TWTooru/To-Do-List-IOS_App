@@ -101,14 +101,7 @@ public final class TaskStore {
 
     public func toggleComplete(id: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
-        tasks[index].status = tasks[index].status == .completed ? .todo : .completed
-        tasks[index].updatedAt = Date()
-        save()
-    }
-
-    public func setStatus(id: UUID, status: TaskStatus) {
-        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
-        tasks[index].status = status
+        tasks[index].toggleCompletion()
         tasks[index].updatedAt = Date()
         save()
     }
@@ -136,7 +129,7 @@ public final class TaskStore {
     public func batchUpdateStatus(ids: Set<UUID>, status: TaskStatus) {
         let now = Date()
         for i in tasks.indices where ids.contains(tasks[i].id) {
-            tasks[i].status = status
+            tasks[i].changeStatus(to: status)
             tasks[i].updatedAt = now
         }
         save()

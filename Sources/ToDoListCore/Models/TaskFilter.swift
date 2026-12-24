@@ -21,6 +21,11 @@ public struct TaskFilter: Equatable, Sendable {
         }
     }
 
+    /// 任務會被目前條件藏住時，回到不篩選
+    public func revealing(_ task: TaskItem) -> TaskFilter {
+        apply(to: [task]).isEmpty ? TaskFilter() : self
+    }
+
     public func visibleSelection(_ ids: Set<UUID>, in tasks: [TaskItem]) -> Set<UUID> {
         ids.intersection(apply(to: tasks).map(\.id))
     }

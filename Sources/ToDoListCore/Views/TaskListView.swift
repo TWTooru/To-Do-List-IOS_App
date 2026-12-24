@@ -2,8 +2,8 @@ import SwiftUI
 
 public struct TaskListView: View {
     @Bindable public var store: TaskStore
-    @State private var selectedStatusFilter: TaskStatus? = nil
-    @State private var searchText: String = ""
+    @State private var filter = TaskFilter()
+    @State private var addedTaskID: UUID? = nil
     @State private var isSelectionMode: Bool = false
     @State private var selectedIDs: Set<UUID> = []
     @State private var showingNewTaskSheet: Bool = false
@@ -15,121 +15,126 @@ public struct TaskListView: View {
         self.store = store
     }
 
-    private var filter: TaskFilter {
-        TaskFilter(status: selectedStatusFilter, searchText: searchText)
-    }
-
     private var filteredTasks: [TaskItem] {
         filter.apply(to: store.tasks)
     }
 
     public var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                statusFilterBar
+            ScrollViewReader { proxy in
+                VStack(spacing: 0) {
+                    statusFilterBar
 
-                List {
-                    ForEach(filteredTasks) { task in
-                        TaskRowView(
-                            task: task,
-                            isSelected: selectedIDs.contains(task.id),
-                            isSelectionMode: isSelectionMode,
-                            onToggleComplete: {
-                                store.toggleComplete(id: task.id)
-                            },
-                            onSelect: {
-                                toggleSelection(for: task.id)
+                    List {
+                        ForEach(filteredTasks) { task in
+                            TaskRowView(
+                                task: task,
+                                isSelected: selectedIDs.contains(task.id),
+                                isSelectionMode: isSelectionMode,
+                                onToggleComplete: {
+                                    store.toggleComplete(id: task.id)
+                                },
+                                onSelect: {
+                                    toggleSelection(for: task.id)
+                                }
+                            )
+                            .onTapGesture {
+                                if isSelectionMode {
+                                    toggleSelection(for: task.id)
+                                } else {
+                                    editingTask = task
+                                }
                             }
-                        )
-                        .onTapGesture {
-                            if isSelectionMode {
-                                toggleSelection(for: task.id)
-                            } else {
-                                editingTask = task
+                            // 右滑完成
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                Button {
+                                    store.toggleComplete(id: task.id)
+                                } label: {
+                                    Label(
+                                        task.status == .completed ? "取消完成" : "完成",
+                                        systemImage: task.status == .completed ? "arrow.uturn.backward" : "checkmark"
+                                    )
+                                }
+                                .tint(.green)
+                            }
+                            // 左滑刪除
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    store.deleteTask(id: task.id)
+                                } label: {
+                                    Label("刪除", systemImage: "trash")
+                                }
                             }
                         }
-                        // 右滑完成
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                        // 長按拖曳排序
+                        .onMove { source, destination in
+                            store.moveTasks(
+                                from: source,
+                                to: destination,
+                                in: filteredTasks.map(\.id)
+                            )
+                        }
+                    }
+                    .listStyle(.plain)
+                    .overlay { emptyState }
+
+                    if let batch = store.lastDeletion {
+                        UndoBanner(store: store, batch: batch)
+                    }
+
+                    if isSelectionMode {
+                        batchActionBar
+                    }
+                }
+                .onChange(of: filteredTasks.map(\.id)) {
+                    selectedIDs = filter.visibleSelection(selectedIDs, in: store.tasks)
+                }
+                .navigationTitle("待辦清單")
+                .searchable(text: $filter.searchText, placement: searchPlacement, prompt: "搜尋任務、標籤或備註")
+                .toolbar {
+                    ToolbarItem(placement: .automatic) {
+                        HStack(spacing: 12) {
+                            Button(isSelectionMode ? "完成選取" : "批次選取") {
+                                isSelectionMode.toggle()
+                                if !isSelectionMode {
+                                    selectedIDs.removeAll()
+                                }
+                            }
+
                             Button {
-                                store.setStatus(
-                                    id: task.id,
-                                    status: task.status == .completed ? .todo : .completed
-                                )
+                                showingNewTaskSheet = true
                             } label: {
-                                Label(
-                                    task.status == .completed ? "設為待辦" : "完成",
-                                    systemImage: task.status == .completed ? "arrow.uturn.backward" : "checkmark"
-                                )
-                            }
-                            .tint(.green)
-                        }
-                        // 左滑刪除
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                store.deleteTask(id: task.id)
-                            } label: {
-                                Label("刪除", systemImage: "trash")
+                                Image(systemName: "plus")
                             }
                         }
                     }
-                    // 長按拖曳排序
-                    .onMove { source, destination in
-                        store.moveTasks(
-                            from: source,
-                            to: destination,
-                            in: filteredTasks.map(\.id)
-                        )
+                }
+                // 等 sheet 關閉、清單更新完再捲動
+                .sheet(isPresented: $showingNewTaskSheet, onDismiss: {
+                    guard let id = addedTaskID else { return }
+                    withAnimation {
+                        proxy.scrollTo(id, anchor: .center)
+                    }
+                    addedTaskID = nil
+                }) {
+                    TaskEditorView(store: store, task: nil) { task in
+                        filter = filter.revealing(task)
+                        addedTaskID = task.id
                     }
                 }
-                .listStyle(.plain)
-                .overlay { emptyState }
-
-                if let batch = store.lastDeletion {
-                    UndoBanner(store: store, batch: batch)
+                .sheet(item: $editingTask) { task in
+                    TaskEditorView(store: store, task: task)
                 }
-
-                if isSelectionMode {
-                    batchActionBar
-                }
-            }
-            .onChange(of: filteredTasks.map(\.id)) {
-                selectedIDs = filter.visibleSelection(selectedIDs, in: store.tasks)
-            }
-            .navigationTitle("待辦清單")
-            .searchable(text: $searchText, placement: searchPlacement, prompt: "搜尋任務、標籤或備註")
-            .toolbar {
-                ToolbarItem(placement: .automatic) {
-                    HStack(spacing: 12) {
-                        Button(isSelectionMode ? "完成選取" : "批次選取") {
-                            isSelectionMode.toggle()
-                            if !isSelectionMode {
-                                selectedIDs.removeAll()
-                            }
+                .sheet(isPresented: $showingBatchSheet) {
+                    BatchEditView(
+                        store: store,
+                        selectedIDs: selectedIDs,
+                        onDone: {
+                            selectedIDs.removeAll()
+                            isSelectionMode = false
                         }
-
-                        Button {
-                            showingNewTaskSheet = true
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                    }
+                    )
                 }
-            }
-            .sheet(isPresented: $showingNewTaskSheet) {
-                TaskEditorView(store: store, task: nil)
-            }
-            .sheet(item: $editingTask) { task in
-                TaskEditorView(store: store, task: task)
-            }
-            .sheet(isPresented: $showingBatchSheet) {
-                BatchEditView(
-                    store: store,
-                    selectedIDs: selectedIDs,
-                    onDone: {
-                        selectedIDs.removeAll()
-                        isSelectionMode = false
-                    }
-                )
             }
         }
     }
@@ -174,9 +179,9 @@ public struct TaskListView: View {
     }
 
     private func filterChip(title: String, status: TaskStatus?) -> some View {
-        let isSelected = selectedStatusFilter == status
+        let isSelected = filter.status == status
         return Button {
-            selectedStatusFilter = status
+            filter.status = status
         } label: {
             Text(title)
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
