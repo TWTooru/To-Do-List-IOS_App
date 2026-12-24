@@ -150,6 +150,9 @@ public final class TaskStore {
             decoder.dateDecodingStrategy = .iso8601
             tasks = try decoder.decode([TaskItem].self, from: data)
                 .sorted { $0.sortOrder < $1.sortOrder }
+            for i in tasks.indices {
+                tasks[i].tags = TaskTag.canonicalized(tasks[i].tags)
+            }
         } catch {
             tasks = []
         }
