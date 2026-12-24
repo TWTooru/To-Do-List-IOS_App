@@ -95,12 +95,25 @@ public struct TaskTag: Identifiable, Codable, Hashable, Sendable {
     }
 
     public static let presets: [TaskTag] = [
-        TaskTag(name: "工作", colorName: "blue"),
-        TaskTag(name: "個人", colorName: "green"),
-        TaskTag(name: "學習", colorName: "purple"),
-        TaskTag(name: "健康", colorName: "teal"),
-        TaskTag(name: "重要", colorName: "red")
+        preset(1, "工作", "blue"),
+        preset(2, "個人", "green"),
+        preset(3, "學習", "purple"),
+        preset(4, "健康", "teal"),
+        preset(5, "重要", "red")
     ]
+
+    private static func preset(_ number: Int, _ name: String, _ colorName: String) -> TaskTag {
+        TaskTag(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000\(number)")!, name: name, colorName: colorName)
+    }
+
+    /// 同名者換成預設標籤，並依名稱去重
+    public static func canonicalized(_ tags: [TaskTag]) -> [TaskTag] {
+        var seen: Set<String> = []
+        return tags.compactMap { tag in
+            guard seen.insert(tag.name).inserted else { return nil }
+            return presets.first { $0.name == tag.name } ?? tag
+        }
+    }
 }
 
 /// 核心任務模型
@@ -143,8 +156,17 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         self.updatedAt = updatedAt
     }
 
+    public func isOverdue(at now: Date) -> Bool {
+        guard let dueDate, status != .completed else { return false }
+        return dueDate < now
+    }
+
     public var formattedEstimatedTime: String? {
         guard let minutes = estimatedMinutes, minutes > 0 else { return nil }
+        return Self.formatMinutes(minutes)
+    }
+
+    public static func formatMinutes(_ minutes: Int) -> String {
         let hours = minutes / 60
         let mins = minutes % 60
         if hours > 0 && mins > 0 {

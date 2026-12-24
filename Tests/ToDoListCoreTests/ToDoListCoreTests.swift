@@ -68,4 +68,14 @@ struct TaskStoreTests {
         store.moveTasks(from: IndexSet(integer: 0), to: 3)
         #expect(store.tasks.map(\.title) == ["B", "C", "A"])
     }
+
+    @Test("Filtered reorder leaves hidden tasks in place")
+    func testFilteredMove() {
+        let store = makeTempStore()
+        let a = TaskItem(title: "A"), b = TaskItem(title: "b"), c = TaskItem(title: "C"), d = TaskItem(title: "d")
+        [a, b, c, d].forEach(store.addTask)
+        store.moveTasks(from: IndexSet(integer: 1), to: 0, in: [a.id, c.id])
+        #expect(store.tasks.map(\.title) == ["C", "b", "A", "d"])
+        #expect(store.tasks.map(\.sortOrder) == [0, 1, 2, 3])
+    }
 }

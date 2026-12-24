@@ -5,41 +5,27 @@ public struct TaskEditorView: View {
     public var store: TaskStore
     public let existingTask: TaskItem?
 
-    @State private var title: String
-    @State private var priority: TaskPriority
-    @State private var status: TaskStatus
-    @State private var selectedTags: Set<TaskTag>
-    @State private var hasDueDate: Bool
-    @State private var dueDate: Date
-    @State private var estimatedMinutes: Int
-    @State private var notes: String
+    @State private var draft: TaskDraft
 
     public init(store: TaskStore, task: TaskItem?) {
         self.store = store
         self.existingTask = task
-        _title = State(initialValue: task?.title ?? "")
-        _priority = State(initialValue: task?.priority ?? .p3)
-        _status = State(initialValue: task?.status ?? .todo)
-        _selectedTags = State(initialValue: Set(task?.tags ?? []))
-        _hasDueDate = State(initialValue: task?.dueDate != nil)
-        _dueDate = State(initialValue: task?.dueDate ?? Date())
-        _estimatedMinutes = State(initialValue: task?.estimatedMinutes ?? 30)
-        _notes = State(initialValue: task?.notes ?? "")
+        _draft = State(initialValue: TaskDraft(task: task))
     }
 
     public var body: some View {
         NavigationStack {
             Form {
                 Section("基本資訊") {
-                    TextField("任務名稱", text: $title)
+                    TextField("任務名稱", text: $draft.title)
 
-                    Picker("優先級", selection: $priority) {
+                    Picker("優先級", selection: $draft.priority) {
                         ForEach(TaskPriority.allCases) { p in
                             Text(p.displayName).tag(p)
                         }
                     }
 
-                    Picker("狀態", selection: $status) {
+                    Picker("狀態", selection: $draft.status) {
                         ForEach(TaskStatus.allCases) { s in
                             Text(s.displayName).tag(s)
                         }
@@ -49,13 +35,13 @@ public struct TaskEditorView: View {
                 Section("標籤（可多選）") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(store.availableTags) { tag in
-                                let isSelected = selectedTags.contains(tag)
+                            ForEach(draft.tagOptions(available: store.availableTags)) { tag in
+                                let isSelected = draft.selectedTags.contains(tag)
                                 Button {
                                     if isSelected {
-                                        selectedTags.remove(tag)
+                                        draft.selectedTags.remove(tag)
                                     } else {
-                                        selectedTags.insert(tag)
+                                        draft.selectedTags.insert(tag)
                                     }
                                 } label: {
                                     Text("#\(tag.name)")
@@ -74,16 +60,16 @@ public struct TaskEditorView: View {
                 }
 
                 Section("時間與工時") {
-                    Toggle("設定截止日期與時間", isOn: $hasDueDate)
-                    if hasDueDate {
-                        DatePicker("截止時間", selection: $dueDate, displayedComponents: [.date, .hourAndMinute])
+                    Toggle("設定截止日期與時間", isOn: $draft.hasDueDate)
+                    if draft.hasDueDate {
+                        DatePicker("截止時間", selection: $draft.dueDate, displayedComponents: [.date, .hourAndMinute])
                     }
 
-                    Stepper("預估工時：\(estimatedMinutes) 分鐘", value: $estimatedMinutes, in: 0...480, step: 15)
+                    Stepper(draft.estimatedMinutes == 0 ? "預估工時：未設定" : "預估工時：\(draft.estimatedMinutes) 分鐘", value: $draft.estimatedMinutes, in: 0...480, step: 15)
                 }
 
                 Section("備註") {
-                    TextEditor(text: $notes)
+                    TextEditor(text: $draft.notes)
                         .frame(minHeight: 100)
                 }
             }
@@ -97,38 +83,18 @@ public struct TaskEditorView: View {
                         saveTask()
                         dismiss()
                     }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
     }
 
     private func saveTask() {
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sortedTags = store.availableTags.filter { selectedTags.contains($0) }
-        let due = hasDueDate ? dueDate : nil
-        let est = estimatedMinutes > 0 ? estimatedMinutes : nil
-
-        if var existing = existingTask {
-            existing.title = trimmedTitle
-            existing.priority = priority
-            existing.status = status
-            existing.tags = sortedTags
-            existing.dueDate = due
-            existing.estimatedMinutes = est
-            existing.notes = notes
-            store.updateTask(existing)
+        let task = draft.makeTask(availableTags: store.availableTags)
+        if existingTask == nil {
+            store.addTask(task)
         } else {
-            let newTask = TaskItem(
-                title: trimmedTitle,
-                priority: priority,
-                tags: sortedTags,
-                dueDate: due,
-                estimatedMinutes: est,
-                notes: notes,
-                status: status
-            )
-            store.addTask(newTask)
+            store.updateTask(task)
         }
     }
 }

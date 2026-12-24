@@ -9,20 +9,18 @@ public struct TaskListView: View {
     @State private var showingNewTaskSheet: Bool = false
     @State private var editingTask: TaskItem? = nil
     @State private var showingBatchSheet: Bool = false
+    @State private var confirmingDelete: Bool = false
 
     public init(store: TaskStore) {
         self.store = store
     }
 
+    private var filter: TaskFilter {
+        TaskFilter(status: selectedStatusFilter, searchText: searchText)
+    }
+
     private var filteredTasks: [TaskItem] {
-        store.tasks.filter { task in
-            let matchesStatus = selectedStatusFilter == nil || task.status == selectedStatusFilter
-            let matchesSearch = searchText.isEmpty
-                || task.title.localizedCaseInsensitiveContains(searchText)
-                || task.notes.localizedCaseInsensitiveContains(searchText)
-                || task.tags.contains { $0.name.localizedCaseInsensitiveContains(searchText) }
-            return matchesStatus && matchesSearch
-        }
+        filter.apply(to: store.tasks)
     }
 
     public var body: some View {
@@ -84,13 +82,21 @@ public struct TaskListView: View {
                     }
                 }
                 .listStyle(.plain)
+                .overlay { emptyState }
 
-                if isSelectionMode && !selectedIDs.isEmpty {
+                if let batch = store.lastDeletion {
+                    UndoBanner(store: store, batch: batch)
+                }
+
+                if isSelectionMode {
                     batchActionBar
                 }
             }
+            .onChange(of: filteredTasks.map(\.id)) {
+                selectedIDs = filter.visibleSelection(selectedIDs, in: store.tasks)
+            }
             .navigationTitle("待辦清單")
-            .searchable(text: $searchText, prompt: "搜尋任務、標籤或備註")
+            .searchable(text: $searchText, placement: searchPlacement, prompt: "搜尋任務、標籤或備註")
             .toolbar {
                 ToolbarItem(placement: .automatic) {
                     HStack(spacing: 12) {
@@ -125,6 +131,31 @@ public struct TaskListView: View {
                     }
                 )
             }
+        }
+    }
+
+    /// 放在分頁裡時，預設位置不會顯示搜尋欄
+    private var searchPlacement: SearchFieldPlacement {
+        #if os(iOS)
+        .navigationBarDrawer(displayMode: .always)
+        #else
+        .automatic
+        #endif
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        if store.tasks.isEmpty {
+            ContentUnavailableView {
+                Label("還沒有任務", systemImage: "checklist")
+            } actions: {
+                Button("新增任務") {
+                    showingNewTaskSheet = true
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else if filteredTasks.isEmpty {
+            ContentUnavailableView("找不到符合的任務", systemImage: "magnifyingglass")
         }
     }
 
@@ -174,13 +205,25 @@ public struct TaskListView: View {
                 showingBatchSheet = true
             }
             .buttonStyle(.borderedProminent)
+            .disabled(selectedIDs.isEmpty)
 
             Button("刪除", role: .destructive) {
-                store.batchDelete(ids: selectedIDs)
-                selectedIDs.removeAll()
-                isSelectionMode = false
+                confirmingDelete = true
             }
             .buttonStyle(.bordered)
+            .disabled(selectedIDs.isEmpty)
+            .confirmationDialog(
+                "確定刪除 \(selectedIDs.count) 個任務？",
+                isPresented: $confirmingDelete,
+                titleVisibility: .visible
+            ) {
+                Button("刪除", role: .destructive) {
+                    store.batchDelete(ids: selectedIDs)
+                    selectedIDs.removeAll()
+                    isSelectionMode = false
+                }
+                Button("取消", role: .cancel) {}
+            }
         }
         .padding()
         .background(.bar)

@@ -90,7 +90,13 @@ public struct TaskRowView: View {
                             Image(systemName: "calendar.badge.clock")
                         }
                         .font(.caption)
-                        .foregroundStyle(isOverdue(dueDate) ? .red : .secondary)
+                        .foregroundStyle(task.isOverdue(at: Date()) ? .red : .secondary)
+
+                        if task.isOverdue(at: Date()) {
+                            Text("已逾期")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.red)
+                        }
                     }
 
                     if let est = task.formattedEstimatedTime {
@@ -110,9 +116,5 @@ public struct TaskRowView: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
-    }
-
-    private func isOverdue(_ date: Date) -> Bool {
-        task.status != .completed && date < Date()
     }
 }
