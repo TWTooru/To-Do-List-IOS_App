@@ -72,4 +72,15 @@ struct TodayPlannerTests {
         #expect(Set(result.scheduled) == ["todo", "inProgress"])
         #expect(result.overflow.isEmpty)
     }
+
+    @Test func resolveUsesLatestTasksAndDropsDeleted() {
+        var a = task("A")
+        let b = task("B"), c = task("C")
+        let ids = [b.id, a.id, c.id]
+        a.title = "A2"
+        #expect(TodayPlan.resolve(ids, in: [a, b]).map(\.title) == ["B", "A2"])
+    }
+    @Test func formatsMinutes() {
+        #expect([0, 45, 60, 165].map(TaskItem.formatMinutes) == ["0m", "45m", "1h", "2h 45m"])
+    }
 }

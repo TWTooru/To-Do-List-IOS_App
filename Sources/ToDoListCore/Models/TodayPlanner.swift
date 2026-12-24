@@ -3,6 +3,11 @@ import Foundation
 public struct TodayPlan: Equatable, Sendable {
     public var scheduled: [UUID]
     public var overflow: [UUID]
+
+    /// 依名單順序取最新內容，略過已刪除者
+    public static func resolve(_ ids: [UUID], in tasks: [TaskItem]) -> [TaskItem] {
+        ids.compactMap { id in tasks.first { $0.id == id } }
+    }
 }
 
 /// 依截止時間與優先級，把任務排進今天的可用時間

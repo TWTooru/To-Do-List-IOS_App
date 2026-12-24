@@ -163,6 +163,10 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
 
     public var formattedEstimatedTime: String? {
         guard let minutes = estimatedMinutes, minutes > 0 else { return nil }
+        return Self.formatMinutes(minutes)
+    }
+
+    public static func formatMinutes(_ minutes: Int) -> String {
         let hours = minutes / 60
         let mins = minutes % 60
         if hours > 0 && mins > 0 {

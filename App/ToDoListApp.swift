@@ -7,7 +7,7 @@ struct ToDoListApp: App {
 
     var body: some Scene {
         WindowGroup {
-            TaskListView(store: store)
+            RootView(store: store)
         }
     }
 }
