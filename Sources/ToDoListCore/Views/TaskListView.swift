@@ -96,7 +96,7 @@ public struct TaskListView: View {
                 selectedIDs = filter.visibleSelection(selectedIDs, in: store.tasks)
             }
             .navigationTitle("待辦清單")
-            .searchable(text: $searchText, prompt: "搜尋任務、標籤或備註")
+            .searchable(text: $searchText, placement: searchPlacement, prompt: "搜尋任務、標籤或備註")
             .toolbar {
                 ToolbarItem(placement: .automatic) {
                     HStack(spacing: 12) {
@@ -132,6 +132,15 @@ public struct TaskListView: View {
                 )
             }
         }
+    }
+
+    /// 放在分頁裡時，預設位置不會顯示搜尋欄
+    private var searchPlacement: SearchFieldPlacement {
+        #if os(iOS)
+        .navigationBarDrawer(displayMode: .always)
+        #else
+        .automatic
+        #endif
     }
 
     @ViewBuilder
