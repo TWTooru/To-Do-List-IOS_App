@@ -20,9 +20,15 @@ public struct TaskDraft: Equatable, Sendable {
         status = task?.status ?? .todo
         selectedTags = Set(task?.tags ?? [])
         hasDueDate = task?.dueDate != nil
-        dueDate = task?.dueDate ?? now
+        dueDate = task?.dueDate ?? Self.defaultDueDate(now: now)
         estimatedMinutes = task == nil ? 30 : task?.estimatedMinutes ?? 0
         notes = task?.notes ?? ""
+    }
+
+    /// 當天 23:59:59，避免剛設定就逾期
+    public static func defaultDueDate(now: Date, calendar: Calendar = .current) -> Date {
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))!
+        return calendar.startOfDay(for: tomorrow).addingTimeInterval(-1)
     }
 
     /// 可選標籤，後接原任務中不在清單裡的標籤

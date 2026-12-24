@@ -34,4 +34,21 @@ struct TaskDraftTests {
         try encoder.encode([TaskItem(title: "A", tags: [TaskTag(name: "工作")])]).write(to: url)
         #expect(TaskStore(storageURL: url).tasks[0].tags == [TaskTag.presets[0]])
     }
+    @Test func defaultDueDateIsEndOfDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Taipei"))
+        func date(_ h: Int, _ m: Int, _ s: Int) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: h, minute: m, second: s))!
+        }
+        #expect(TaskDraft.defaultDueDate(now: date(15, 0, 0), calendar: calendar) == date(23, 59, 59))
+        let late = date(23, 59, 30)
+        let task = TaskItem(title: "A", dueDate: TaskDraft.defaultDueDate(now: late, calendar: calendar))
+        #expect(!task.isOverdue(at: late))
+    }
+    @Test func draftUsesDefaultDueDateOnlyWhenMissing() {
+        let now = Date(), existing = Date(timeIntervalSince1970: 1_000_000)
+        #expect(TaskDraft(task: nil, now: now).dueDate == TaskDraft.defaultDueDate(now: now))
+        #expect(TaskDraft(task: TaskItem(title: "A"), now: now).dueDate == TaskDraft.defaultDueDate(now: now))
+        #expect(TaskDraft(task: TaskItem(title: "A", dueDate: existing), now: now).dueDate == existing)
+    }
 }
