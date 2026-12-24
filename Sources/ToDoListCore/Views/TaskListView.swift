@@ -51,13 +51,10 @@ public struct TaskListView: View {
                         // 右滑完成
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             Button {
-                                store.setStatus(
-                                    id: task.id,
-                                    status: task.status == .completed ? .todo : .completed
-                                )
+                                store.toggleComplete(id: task.id)
                             } label: {
                                 Label(
-                                    task.status == .completed ? "設為待辦" : "完成",
+                                    task.status == .completed ? "取消完成" : "完成",
                                     systemImage: task.status == .completed ? "arrow.uturn.backward" : "checkmark"
                                 )
                             }

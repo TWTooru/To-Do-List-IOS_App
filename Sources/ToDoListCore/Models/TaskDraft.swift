@@ -40,7 +40,7 @@ public struct TaskDraft: Equatable, Sendable {
         var task = original ?? TaskItem(title: "")
         task.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         task.priority = priority
-        task.status = status
+        task.changeStatus(to: status)
         task.tags = tagOptions(available: availableTags).filter { selectedTags.contains($0) }
         task.dueDate = hasDueDate ? dueDate : nil
         task.estimatedMinutes = estimatedMinutes > 0 ? estimatedMinutes : nil

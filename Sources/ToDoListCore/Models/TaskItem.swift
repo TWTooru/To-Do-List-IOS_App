@@ -126,6 +126,8 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
     public var estimatedMinutes: Int?
     public var notes: String
     public var status: TaskStatus
+    /// 完成前的狀態，取消完成時使用
+    public private(set) var statusBeforeCompletion: TaskStatus?
     public var sortOrder: Int
     public var createdAt: Date
     public var updatedAt: Date
@@ -154,6 +156,19 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         self.sortOrder = sortOrder
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+    }
+
+    public mutating func changeStatus(to newStatus: TaskStatus) {
+        if newStatus != .completed {
+            statusBeforeCompletion = nil
+        } else if status != .completed {
+            statusBeforeCompletion = status
+        }
+        status = newStatus
+    }
+
+    public mutating func toggleCompletion() {
+        changeStatus(to: status == .completed ? statusBeforeCompletion ?? .todo : .completed)
     }
 
     public func isOverdue(at now: Date) -> Bool {
