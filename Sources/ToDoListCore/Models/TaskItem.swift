@@ -156,6 +156,11 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         self.updatedAt = updatedAt
     }
 
+    public func isOverdue(at now: Date) -> Bool {
+        guard let dueDate, status != .completed else { return false }
+        return dueDate < now
+    }
+
     public var formattedEstimatedTime: String? {
         guard let minutes = estimatedMinutes, minutes > 0 else { return nil }
         let hours = minutes / 60

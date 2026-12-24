@@ -15,15 +15,12 @@ public struct TaskListView: View {
         self.store = store
     }
 
+    private var filter: TaskFilter {
+        TaskFilter(status: selectedStatusFilter, searchText: searchText)
+    }
+
     private var filteredTasks: [TaskItem] {
-        store.tasks.filter { task in
-            let matchesStatus = selectedStatusFilter == nil || task.status == selectedStatusFilter
-            let matchesSearch = searchText.isEmpty
-                || task.title.localizedCaseInsensitiveContains(searchText)
-                || task.notes.localizedCaseInsensitiveContains(searchText)
-                || task.tags.contains { $0.name.localizedCaseInsensitiveContains(searchText) }
-            return matchesStatus && matchesSearch
-        }
+        filter.apply(to: store.tasks)
     }
 
     public var body: some View {
@@ -85,14 +82,18 @@ public struct TaskListView: View {
                     }
                 }
                 .listStyle(.plain)
+                .overlay { emptyState }
 
                 if let batch = store.lastDeletion {
                     UndoBanner(store: store, batch: batch)
                 }
 
-                if isSelectionMode && !selectedIDs.isEmpty {
+                if isSelectionMode {
                     batchActionBar
                 }
+            }
+            .onChange(of: filteredTasks.map(\.id)) {
+                selectedIDs = filter.visibleSelection(selectedIDs, in: store.tasks)
             }
             .navigationTitle("待辦清單")
             .searchable(text: $searchText, prompt: "搜尋任務、標籤或備註")
@@ -142,6 +143,22 @@ public struct TaskListView: View {
         }
     }
 
+    @ViewBuilder
+    private var emptyState: some View {
+        if store.tasks.isEmpty {
+            ContentUnavailableView {
+                Label("還沒有任務", systemImage: "checklist")
+            } actions: {
+                Button("新增任務") {
+                    showingNewTaskSheet = true
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else if filteredTasks.isEmpty {
+            ContentUnavailableView("找不到符合的任務", systemImage: "magnifyingglass")
+        }
+    }
+
     private var statusFilterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -188,11 +205,13 @@ public struct TaskListView: View {
                 showingBatchSheet = true
             }
             .buttonStyle(.borderedProminent)
+            .disabled(selectedIDs.isEmpty)
 
             Button("刪除", role: .destructive) {
                 confirmingDelete = true
             }
             .buttonStyle(.bordered)
+            .disabled(selectedIDs.isEmpty)
             .confirmationDialog(
                 "確定刪除 \(selectedIDs.count) 個任務？",
                 isPresented: $confirmingDelete,

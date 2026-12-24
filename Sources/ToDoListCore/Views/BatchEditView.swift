@@ -13,6 +13,22 @@ public struct BatchEditView: View {
     @State private var applyTag: Bool = false
     @State private var selectedTag: TaskTag = TaskTag.presets[0]
 
+    @State private var applyRemoveTag: Bool = false
+    @State private var removedTag: TaskTag = TaskTag.presets[0]
+    @State private var applyDueDate: Bool = false
+    @State private var clearDueDate: Bool = false
+    @State private var newDueDate: Date = Date()
+    @State private var applyEstimate: Bool = false
+    @State private var newEstimate: Int = 30
+
+    private var hasTagConflict: Bool {
+        applyTag && applyRemoveTag && selectedTag.name == removedTag.name
+    }
+
+    private var hasNoChanges: Bool {
+        !(applyStatus || applyPriority || applyTag || applyRemoveTag || applyDueDate || applyEstimate)
+    }
+
     public init(store: TaskStore, selectedIDs: Set<UUID>, onDone: @escaping () -> Void) {
         self.store = store
         self.selectedIDs = selectedIDs
@@ -49,6 +65,40 @@ public struct BatchEditView: View {
                             }
                         }
                     }
+
+                    Toggle("移除標籤", isOn: $applyRemoveTag)
+                    if applyRemoveTag {
+                        Picker("要移除的標籤", selection: $removedTag) {
+                            ForEach(store.availableTags) { tag in
+                                Text("#\(tag.name)").tag(tag)
+                            }
+                        }
+                    }
+                    if hasTagConflict {
+                        Text("不能同時加入和移除同一個標籤")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+
+                    Toggle("修改截止日期", isOn: $applyDueDate)
+                    if applyDueDate {
+                        Picker("動作", selection: $clearDueDate) {
+                            Text("設定").tag(false)
+                            Text("清除").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        if !clearDueDate {
+                            DatePicker("截止時間", selection: $newDueDate, displayedComponents: [.date, .hourAndMinute])
+                        }
+                    }
+
+                    Toggle("修改預估工時", isOn: $applyEstimate)
+                    if applyEstimate {
+                        Stepper(
+                            newEstimate == 0 ? "預估工時：未設定" : "預估工時：\(newEstimate) 分鐘",
+                            value: $newEstimate, in: 0...480, step: 15
+                        )
+                    }
                 }
             }
             .navigationTitle("批次修改")
@@ -67,10 +117,19 @@ public struct BatchEditView: View {
                         if applyTag {
                             store.batchAddTag(ids: selectedIDs, tag: selectedTag)
                         }
+                        if applyRemoveTag {
+                            store.batchRemoveTag(ids: selectedIDs, tag: removedTag)
+                        }
+                        if applyDueDate {
+                            store.batchSetDueDate(ids: selectedIDs, dueDate: clearDueDate ? nil : newDueDate)
+                        }
+                        if applyEstimate {
+                            store.batchSetEstimate(ids: selectedIDs, minutes: newEstimate)
+                        }
                         onDone()
                         dismiss()
                     }
-                    .disabled(!applyStatus && !applyPriority && !applyTag)
+                    .disabled(hasNoChanges || hasTagConflict)
                 }
             }
         }

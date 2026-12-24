@@ -162,6 +162,30 @@ public final class TaskStore {
         save()
     }
 
+    public func batchRemoveTag(ids: Set<UUID>, tag: TaskTag) {
+        batchModify(ids: ids) { $0.tags.removeAll { $0.name == tag.name } }
+    }
+
+    public func batchSetDueDate(ids: Set<UUID>, dueDate: Date?) {
+        batchModify(ids: ids) { $0.dueDate = dueDate }
+    }
+
+    public func batchSetEstimate(ids: Set<UUID>, minutes: Int?) {
+        batchModify(ids: ids) { $0.estimatedMinutes = minutes == 0 ? nil : minutes }
+    }
+
+    private func batchModify(ids: Set<UUID>, _ change: (inout TaskItem) -> Void) {
+        let now = Date()
+        for i in tasks.indices where ids.contains(tasks[i].id) {
+            let before = tasks[i]
+            change(&tasks[i])
+            if tasks[i] != before {
+                tasks[i].updatedAt = now
+            }
+        }
+        save()
+    }
+
     public func batchDelete(ids: Set<UUID>) {
         let entries = tasks.enumerated()
             .filter { ids.contains($0.element.id) }
