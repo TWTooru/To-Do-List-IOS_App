@@ -12,6 +12,24 @@ public struct DeletedBatch: Identifiable, Equatable, Sendable {
     public let entries: [Entry]
 }
 
+/// 需要讓使用者知道的儲存問題
+public enum StoreAlert: Equatable, Sendable {
+    case loadFailed(backupName: String)
+    case backupFailed
+    case saveFailed
+
+    public var message: String {
+        switch self {
+        case .loadFailed(let backupName):
+            return "資料檔無法讀取，原檔已備份為 \(backupName)，目前從空白清單開始。"
+        case .backupFailed:
+            return "資料檔無法讀取，也無法備份。為了保留原檔，這次的變更不會儲存。"
+        case .saveFailed:
+            return "儲存失敗，變更可能在關閉 App 後遺失。"
+        }
+    }
+}
+
 @MainActor
 @Observable
 public final class TaskStore {
@@ -20,9 +38,18 @@ public final class TaskStore {
 
     public private(set) var lastDeletion: DeletedBatch?
 
-    private let storageURL: URL
+    public var alert: StoreAlert?
 
-    public init(storageURL: URL? = nil) {
+    private let storageURL: URL
+    private let copyFile: (URL, URL) throws -> Void
+    /// 備份失敗時停止寫檔，避免覆寫原檔
+    private var isSavingBlocked = false
+
+    public init(
+        storageURL: URL? = nil,
+        copyFile: @escaping (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
+    ) {
+        self.copyFile = copyFile
         if let storageURL {
             self.storageURL = storageURL
         } else {
@@ -155,13 +182,17 @@ public final class TaskStore {
     }
 
     private func save() {
+        guard !isSavingBlocked else {
+            alert = .backupFailed
+            return
+        }
         do {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             let data = try encoder.encode(tasks)
             try data.write(to: storageURL, options: .atomic)
         } catch {
-            // Silently ignore write errors in non-critical local store
+            alert = .saveFailed
         }
     }
 
@@ -178,6 +209,21 @@ public final class TaskStore {
             }
         } catch {
             tasks = []
+            backUpUnreadableFile()
+        }
+    }
+
+    private func backUpUnreadableFile() {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let name = "tasks-backup-\(formatter.string(from: Date()))-\(UUID().uuidString.prefix(8)).json"
+        do {
+            try copyFile(storageURL, storageURL.deletingLastPathComponent().appendingPathComponent(name))
+            alert = .loadFailed(backupName: name)
+        } catch {
+            isSavingBlocked = true
+            alert = .backupFailed
         }
     }
 }

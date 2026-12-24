@@ -114,6 +114,15 @@ public struct TaskListView: View {
                     }
                 }
             }
+            .alert(
+                "資料儲存問題",
+                isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } }),
+                presenting: store.alert
+            ) { _ in
+                Button("好", role: .cancel) {}
+            } message: { alert in
+                Text(alert.message)
+            }
             .sheet(isPresented: $showingNewTaskSheet) {
                 TaskEditorView(store: store, task: nil)
             }
