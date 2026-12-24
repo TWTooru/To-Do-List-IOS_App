@@ -63,26 +63,17 @@ public final class TaskStore {
 
     public func moveTasks(from source: IndexSet, to destination: Int, in filteredIDs: [UUID]? = nil) {
         if let filteredIDs {
-            var reorderedIDs = filteredIDs
-            reorderedIDs.move(fromOffsets: source, toOffset: destination)
-            var orderMap: [UUID: Int] = [:]
-            for (idx, id) in reorderedIDs.enumerated() {
-                orderMap[id] = idx
+            // 看得見的任務只在原本佔的位置之間互換
+            let positions = filteredIDs.compactMap { id in tasks.firstIndex { $0.id == id } }
+            var visible = positions.map { tasks[$0] }
+            visible.move(fromOffsets: source, toOffset: destination)
+            for (position, task) in zip(positions.sorted(), visible) {
+                tasks[position] = task
             }
-            let remaining = tasks.filter { orderMap[$0.id] == nil }.sorted { $0.sortOrder < $1.sortOrder }
-            for (offset, item) in remaining.enumerated() {
-                orderMap[item.id] = reorderedIDs.count + offset
-            }
-            for i in tasks.indices {
-                if let newOrder = orderMap[tasks[i].id] {
-                    tasks[i].sortOrder = newOrder
-                }
-            }
-            tasks.sort { $0.sortOrder < $1.sortOrder }
         } else {
             tasks.move(fromOffsets: source, toOffset: destination)
-            normalizeSortOrder()
         }
+        normalizeSortOrder()
         save()
     }
 
