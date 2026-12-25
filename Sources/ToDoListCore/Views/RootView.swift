@@ -1,6 +1,7 @@
 import SwiftUI
 
 public struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable private var store: TaskStore
 
     public init(store: TaskStore) {
@@ -15,8 +16,13 @@ public struct RootView: View {
             TodayPlanView(store: store)
                 .tabItem { Label("今日計畫", systemImage: "calendar") }
         }
+        .onChange(of: scenePhase, initial: true) {
+            if scenePhase == .active {
+                store.refreshAlarms()
+            }
+        }
         .alert(
-            "資料儲存問題",
+            store.alert?.title ?? "",
             isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } }),
             presenting: store.alert
         ) { _ in

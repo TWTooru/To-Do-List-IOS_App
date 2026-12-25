@@ -12,11 +12,19 @@ public struct DeletedBatch: Identifiable, Equatable, Sendable {
     public let entries: [Entry]
 }
 
-/// 需要讓使用者知道的儲存問題
+/// 需要讓使用者知道的問題
 public enum StoreAlert: Equatable, Sendable {
     case loadFailed(backupName: String)
     case backupFailed
     case saveFailed
+    case alarmFailed(taskTitle: String)
+
+    public var title: String {
+        switch self {
+        case .loadFailed, .backupFailed, .saveFailed: return "資料儲存問題"
+        case .alarmFailed: return "鬧鐘設定失敗"
+        }
+    }
 
     public var message: String {
         switch self {
@@ -26,6 +34,8 @@ public enum StoreAlert: Equatable, Sendable {
             return "資料檔無法讀取，也無法備份。為了保留原檔，這次的變更不會儲存。"
         case .saveFailed:
             return "儲存失敗，變更可能在關閉 App 後遺失。"
+        case .alarmFailed(let taskTitle):
+            return "「\(taskTitle)」的鬧鐘沒有設定成功，不會響。"
         }
     }
 }
@@ -40,19 +50,25 @@ public final class TaskStore {
 
     public var alert: StoreAlert?
 
+    public let alarms: AlarmCoordinator
+
     private let storageURL: URL
     private let copyFile: (URL, URL) throws -> Void
     private let now: () -> Date
     private let calendar: Calendar
     /// 備份失敗時停止寫檔，避免覆寫原檔
     private var isSavingBlocked = false
+    /// 讀檔失敗時任務不完整，不能據此取消系統裡的鬧鐘
+    private var didFailToLoad = false
 
     public init(
         storageURL: URL? = nil,
         copyFile: @escaping (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) },
         now: @escaping () -> Date = { Date() },
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        alarms: AlarmCoordinator? = nil
     ) {
+        self.alarms = alarms ?? AlarmCoordinator(scheduler: UnsupportedAlarmScheduler())
         self.copyFile = copyFile
         self.now = now
         self.calendar = calendar
@@ -64,6 +80,16 @@ public final class TaskStore {
             self.storageURL = docs.appendingPathComponent("tasks.json")
         }
         load()
+        self.alarms.onFailure = { [weak self] title in
+            // 儲存問題比較嚴重，不要蓋掉；沒響的鬧鐘在清單上也看得出來
+            guard let self, alert == nil else { return }
+            alert = .alarmFailed(taskTitle: title)
+        }
+    }
+
+    /// 重新讀取權限並對照鬧鐘，App 啟動或回到前景時呼叫
+    public func refreshAlarms() {
+        alarms.update(tasks: tasks, keepsUnknown: didFailToLoad)
     }
 
     // MARK: - CRUD
@@ -266,6 +292,7 @@ public final class TaskStore {
     }
 
     private func save() {
+        defer { refreshAlarms() }
         guard !isSavingBlocked else {
             alert = .backupFailed
             return
@@ -293,6 +320,7 @@ public final class TaskStore {
             }
         } catch {
             tasks = []
+            didFailToLoad = true
             backUpUnreadableFile()
         }
     }
