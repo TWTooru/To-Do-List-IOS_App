@@ -96,6 +96,7 @@ struct CompletionTests {
         let store = TaskStore(storageURL: url)
         #expect(store.tasks.count == 1)
         #expect(store.alert == nil)
+        #expect(store.tasks[0].alarmLeadMinutes == nil && store.tasks[0].repeatRule == nil)
         store.toggleComplete(id: store.tasks[0].id)
         #expect(store.tasks[0].status == .todo)
     }

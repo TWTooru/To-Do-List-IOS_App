@@ -160,7 +160,7 @@ public final class TaskStore {
     }
 
     public func batchSetDueDate(ids: Set<UUID>, dueDate: Date?) {
-        batchModify(ids: ids) { $0.dueDate = dueDate }
+        batchModify(ids: ids) { $0.changeDueDate(to: dueDate) }
     }
 
     public func batchSetEstimate(ids: Set<UUID>, minutes: Int?) {
