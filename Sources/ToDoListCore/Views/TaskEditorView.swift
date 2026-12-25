@@ -61,14 +61,7 @@ public struct TaskEditorView: View {
                     }
                 }
 
-                Section("時間與工時") {
-                    Toggle("設定截止日期與時間", isOn: $draft.hasDueDate)
-                    if draft.hasDueDate {
-                        DatePicker("截止時間", selection: $draft.dueDate, displayedComponents: [.date, .hourAndMinute])
-                    }
-
-                    Stepper(draft.estimatedMinutes == 0 ? "預估工時：未設定" : "預估工時：\(draft.estimatedMinutes) 分鐘", value: $draft.estimatedMinutes, in: 0...480, step: 15)
-                }
+                TaskScheduleSection(draft: $draft, alarms: store.alarms)
 
                 Section("備註") {
                     TextEditor(text: $draft.notes)

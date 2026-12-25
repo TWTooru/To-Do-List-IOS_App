@@ -128,6 +128,11 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
     public var status: TaskStatus
     /// 完成前的狀態，取消完成時使用
     public private(set) var statusBeforeCompletion: TaskStatus?
+    /// 在截止時間前幾分鐘響鈴；nil 表示沒有鬧鐘
+    public var alarmLeadMinutes: Int?
+    public var repeatRule: RepeatRule?
+    /// 完成後排出的下一次
+    public internal(set) var nextTaskID: UUID?
     public var sortOrder: Int
     public var createdAt: Date
     public var updatedAt: Date
@@ -141,6 +146,8 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         estimatedMinutes: Int? = nil,
         notes: String = "",
         status: TaskStatus = .todo,
+        alarmLeadMinutes: Int? = nil,
+        repeatRule: RepeatRule? = nil,
         sortOrder: Int = 0,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
@@ -153,6 +160,8 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         self.estimatedMinutes = estimatedMinutes
         self.notes = notes
         self.status = status
+        self.alarmLeadMinutes = alarmLeadMinutes
+        self.repeatRule = repeatRule
         self.sortOrder = sortOrder
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -169,6 +178,47 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
 
     public mutating func toggleCompletion() {
         changeStatus(to: status == .completed ? statusBeforeCompletion ?? .todo : .completed)
+    }
+
+    /// 鬧鐘和重複都從截止時間算起，所以沒有截止時間就一併清除
+    public mutating func changeDueDate(to newDate: Date?, calendar: Calendar = .current) {
+        if let newDate {
+            if let dueDate, !calendar.isDate(dueDate, inSameDayAs: newDate) {
+                repeatRule?.anchorDay = nil
+            }
+        } else {
+            alarmLeadMinutes = nil
+            repeatRule = nil
+        }
+        dueDate = newDate
+    }
+
+    public static let alarmLeadOptions = [0, 10, 30, 60, 120, 1440]
+
+    public static func alarmLeadLabel(_ minutes: Int) -> String {
+        switch minutes {
+        case 0: return "準時"
+        case let m where m % 1440 == 0: return "\(m / 1440) 天"
+        case let m where m % 60 == 0: return "\(m / 60) 小時"
+        default: return "\(minutes) 分鐘"
+        }
+    }
+
+    /// 響鈴時間，捨去秒數
+    public static func alarmDate(dueDate: Date, leadMinutes: Int) -> Date {
+        let seconds = dueDate.timeIntervalSinceReferenceDate - Double(leadMinutes * 60)
+        return Date(timeIntervalSinceReferenceDate: (seconds / 60).rounded(.down) * 60)
+    }
+
+    public var alarmDate: Date? {
+        guard let dueDate, let alarmLeadMinutes else { return nil }
+        return Self.alarmDate(dueDate: dueDate, leadMinutes: alarmLeadMinutes)
+    }
+
+    /// 還會響的時間；已完成或時間已到為 nil
+    public func pendingAlarmDate(at now: Date) -> Date? {
+        guard status != .completed, let alarmDate, alarmDate > now else { return nil }
+        return alarmDate
     }
 
     public func isOverdue(at now: Date) -> Bool {

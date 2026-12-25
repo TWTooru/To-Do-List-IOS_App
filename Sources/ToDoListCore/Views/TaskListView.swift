@@ -31,6 +31,7 @@ public struct TaskListView: View {
                                 task: task,
                                 isSelected: selectedIDs.contains(task.id),
                                 isSelectionMode: isSelectionMode,
+                                willRing: store.alarms.willRing(task),
                                 onToggleComplete: {
                                     store.toggleComplete(id: task.id)
                                 },
