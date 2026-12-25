@@ -140,11 +140,11 @@ struct AlarmCoordinatorTests {
     @Test func failureIsReportedOnceAndCanRecover() async {
         system.failingTitles = ["看醫生"]
         let store = await makeStore([doctor])
-        #expect(store.alert == .alarmFailed(taskTitle: "看醫生"))
+        #expect(store.alert == .alarmFailed(taskTitles: ["看醫生"]))
         #expect(store.alert?.title == "鬧鐘設定失敗")
         #expect(store.alert?.message == "「看醫生」的鬧鐘沒有設定成功，不會響。")
         #expect(!store.alarms.willRing(store.tasks[0]))
-        store.alert = nil
+        store.dismissAlert()
         await refresh(store)
         #expect(store.alert == nil)
         system.failingTitles = []
@@ -162,6 +162,54 @@ struct AlarmCoordinatorTests {
         await store.alarms.waitUntilIdle()
         #expect(store.alert == .saveFailed)
         #expect(store.alert?.title == "資料儲存問題")
+        store.dismissAlert()
+        #expect(store.alert == .alarmFailed(taskTitles: ["看醫生"]))
+        store.dismissAlert()
+        #expect(store.alert == nil)
+    }
+
+    @Test func everyFailedAlarmIsNamed() async {
+        system.failingTitles = ["看醫生", "看牙醫"]
+        let dentist = TaskItem(title: "看牙醫", dueDate: at("2026-12-31 14:00"), alarmLeadMinutes: 60)
+        let store = await makeStore([doctor, dentist])
+        #expect(store.alert == .alarmFailed(taskTitles: ["看醫生", "看牙醫"]))
+        #expect(store.alert?.message == "「看醫生」、「看牙醫」的鬧鐘沒有設定成功，不會響。")
+    }
+
+    @Test func savingAgainReportsFailureAgain() async {
+        system.failingTitles = ["看醫生"]
+        let store = await makeStore([doctor])
+        store.dismissAlert()
+        store.addTask(TaskItem(title: "買書"))
+        await store.alarms.waitUntilIdle()
+        #expect(store.alert == nil)
+        await change(store) { _ in }
+        #expect(store.alert == .alarmFailed(taskTitles: ["看醫生"]))
+    }
+
+    @Test func editorStatusNeverPromisesSilentAlarm() async {
+        system.failingTitles = ["看醫生"]
+        let store = await makeStore([doctor])
+        var draft = TaskDraft(task: store.tasks[0])
+        #expect(store.alarms.status(for: draft) == .failed)
+        draft.alarmLeadMinutes = 30
+        #expect(store.alarms.status(for: draft) == .willRing(at("2026-12-30 13:30")))
+        draft.status = .completed
+        #expect(store.alarms.status(for: draft) == .completed)
+        draft.status = .todo
+        draft.dueDate = at("2026-12-30 09:10")
+        #expect(store.alarms.status(for: draft) == .past)
+        draft.hasAlarm = false
+        #expect(store.alarms.status(for: draft) == nil)
+    }
+
+    @Test func editorStatusFollowsPermission() async {
+        system.authorization = .denied
+        let store = await makeStore([doctor])
+        #expect(store.alarms.status(for: TaskDraft(task: doctor)) == .denied)
+        system.authorization = .notDetermined
+        await refresh(store)
+        #expect(store.alarms.status(for: TaskDraft(task: doctor)) == nil)
     }
 
     @Test func orphanAlarmIsRemoved() async {

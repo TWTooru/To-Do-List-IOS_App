@@ -18,6 +18,8 @@ public struct TaskDraft: Equatable, Sendable {
     public var notes: String
     private let original: TaskItem?
 
+    var taskID: UUID? { original?.id }
+
     public init(task: TaskItem?, now: Date = Date()) {
         original = task
         title = task?.title ?? ""

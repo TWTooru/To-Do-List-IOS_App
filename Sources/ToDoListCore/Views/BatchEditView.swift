@@ -25,8 +25,15 @@ public struct BatchEditView: View {
         applyTag && applyRemoveTag && selectedTag.name == removedTag.name
     }
 
-    private var hasNoChanges: Bool {
-        !(applyStatus || applyPriority || applyTag || applyRemoveTag || applyDueDate || applyEstimate)
+    private var changes: BatchChanges {
+        BatchChanges(
+            status: applyStatus ? newStatus : nil,
+            priority: applyPriority ? newPriority : nil,
+            addedTag: applyTag ? selectedTag : nil,
+            removedTag: applyRemoveTag ? removedTag : nil,
+            dueDate: applyDueDate ? (clearDueDate ? .clear : .set(newDueDate)) : nil,
+            estimatedMinutes: applyEstimate ? newEstimate : nil
+        )
     }
 
     public init(store: TaskStore, selectedIDs: Set<UUID>, onDone: @escaping () -> Void) {
@@ -108,28 +115,11 @@ public struct BatchEditView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("套用") {
-                        if applyStatus {
-                            store.batchUpdateStatus(ids: selectedIDs, status: newStatus)
-                        }
-                        if applyPriority {
-                            store.batchUpdatePriority(ids: selectedIDs, priority: newPriority)
-                        }
-                        if applyTag {
-                            store.batchAddTag(ids: selectedIDs, tag: selectedTag)
-                        }
-                        if applyRemoveTag {
-                            store.batchRemoveTag(ids: selectedIDs, tag: removedTag)
-                        }
-                        if applyDueDate {
-                            store.batchSetDueDate(ids: selectedIDs, dueDate: clearDueDate ? nil : newDueDate)
-                        }
-                        if applyEstimate {
-                            store.batchSetEstimate(ids: selectedIDs, minutes: newEstimate)
-                        }
+                        store.batchEdit(ids: selectedIDs, changes: changes)
                         onDone()
                         dismiss()
                     }
-                    .disabled(hasNoChanges || hasTagConflict)
+                    .disabled(changes.isEmpty || hasTagConflict)
                 }
             }
         }

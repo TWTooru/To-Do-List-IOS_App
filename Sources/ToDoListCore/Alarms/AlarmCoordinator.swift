@@ -1,6 +1,15 @@
 import Foundation
 import Observation
 
+/// 編輯畫面對鬧鐘的說明
+enum AlarmStatus: Equatable {
+    case denied
+    case completed
+    case past
+    case failed
+    case willRing(Date)
+}
+
 /// 讓系統裡的鬧鐘和任務保持一致
 @MainActor
 @Observable
@@ -11,7 +20,7 @@ public final class AlarmCoordinator {
 
     @ObservationIgnored private let scheduler: any AlarmScheduling
     @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored var onFailure: ((String) -> Void)?
+    @ObservationIgnored var onFailure: (([String]) -> Void)?
 
     @ObservationIgnored private var tasks: [TaskItem] = []
     @ObservationIgnored private var keepsUnknown = false
@@ -20,6 +29,8 @@ public final class AlarmCoordinator {
 
     /// 系統不提供鬧鐘名稱，所以自己記住排進去的內容
     @ObservationIgnored private var known: [UUID: AlarmRequest] = [:]
+    /// 已經提示過的失敗，內容沒變就不重複提示
+    @ObservationIgnored private var reported: [UUID: AlarmRequest] = [:]
     /// 這次執行期間出現過的任務
     @ObservationIgnored private var seenIDs: Set<UUID> = []
 
@@ -39,6 +50,25 @@ public final class AlarmCoordinator {
 
     public func willRing(_ task: TaskItem) -> Bool {
         authorization == .authorized && failed[task.id] == nil && task.pendingAlarmDate(at: now()) != nil
+    }
+
+    /// 草稿存檔後鬧鐘會怎樣；沒有鬧鐘或還不確定時為 nil
+    func status(for draft: TaskDraft) -> AlarmStatus? {
+        guard let date = draft.alarmDate else { return nil }
+        switch authorization {
+        case .unsupported, .notDetermined: return nil
+        case .denied: return .denied
+        case .authorized: break
+        }
+        if draft.status == .completed { return .completed }
+        if date <= now() { return .past }
+        if let id = draft.taskID, failed[id]?.date == date { return .failed }
+        return .willRing(date)
+    }
+
+    /// 使用者重新存檔後，再失敗就要再提示
+    func reportFailureAgain(id: UUID) {
+        reported[id] = nil
     }
 
     /// - Parameter keepsUnknown: 任務資料不完整時，保留不認得的鬧鐘
@@ -99,6 +129,17 @@ public final class AlarmCoordinator {
             guard !needsSync else { return }
             await schedule(request)
         }
+        // 途中又有變動時先不提示，等下一輪的結果
+        guard !needsSync else { return }
+        reportNewFailures()
+    }
+
+    private func reportNewFailures() {
+        let new = failed.values.filter { reported[$0.id] != $0 }.sorted { $0.date < $1.date }
+        reported = failed
+        if !new.isEmpty {
+            onFailure?(new.map(\.title))
+        }
     }
 
     private func shouldKeep(_ alarm: ScheduledAlarm, wanted: AlarmRequest?) -> Bool {
@@ -118,10 +159,7 @@ public final class AlarmCoordinator {
             known[request.id] = request
             failed[request.id] = nil
         } catch {
-            // 內容沒變就不重複提示
-            guard failed[request.id] != request else { return }
             failed[request.id] = request
-            onFailure?(request.title)
         }
     }
 }

@@ -52,10 +52,9 @@ struct TaskScheduleSection: View {
 
     @ViewBuilder
     private var alarmStatus: some View {
-        if alarms.authorization == .denied {
-            Text("未允許鬧鐘，不會響")
-                .font(.subheadline)
-                .foregroundStyle(.red)
+        switch alarms.status(for: draft) {
+        case .denied:
+            statusText("未允許鬧鐘，不會響", .red)
             #if os(iOS)
             Button("前往設定") {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -63,17 +62,23 @@ struct TaskScheduleSection: View {
                 }
             }
             #endif
-        } else if let date = draft.alarmDate {
-            if date <= Date() {
-                Text("這個時間已經過了，不會響")
-                    .font(.subheadline)
-                    .foregroundStyle(.orange)
-            } else {
-                Text("會在 \(date, format: .dateTime.month().day().hour().minute()) 響")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+        case .completed:
+            statusText("任務已完成，不會響", .secondary)
+        case .past:
+            statusText("這個時間已經過了，不會響", .orange)
+        case .failed:
+            statusText("鬧鐘沒有設定成功，不會響", .red)
+        case .willRing(let date):
+            statusText("會在 \(date.formatted(.dateTime.month().day().hour().minute())) 響", .secondary)
+        case nil:
+            EmptyView()
         }
+    }
+
+    private func statusText(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(color)
     }
 
     @ViewBuilder

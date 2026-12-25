@@ -183,4 +183,29 @@ struct RepeatCompletionTests {
         store.toggleComplete(id: plain.id)
         #expect(store.tasks.count == 1)
     }
+
+    @Test func batchCompletionUsesOtherChanges() {
+        let store = makeStore([doctor])
+        store.batchEdit(ids: [doctor.id], changes: BatchChanges(
+            status: .completed, priority: .p4, addedTag: TaskTag.presets[0], removedTag: TaskTag.presets[3],
+            dueDate: .set(at("2027-01-05 09:00")), estimatedMinutes: 15
+        ))
+        #expect(store.tasks.count == 2)
+        let next = store.tasks[1]
+        #expect(next.priority == .p4 && next.tags == [TaskTag.presets[0]] && next.estimatedMinutes == 15)
+        #expect(next.dueDate == at("2027-02-02 09:00"))
+    }
+
+    @Test func batchCompletionWithClearedDueDateCreatesNothing() {
+        let store = makeStore([doctor])
+        store.batchEdit(ids: [doctor.id], changes: BatchChanges(status: .completed, dueDate: .clear))
+        #expect(titles(store) == ["看醫生✓"])
+    }
+
+    @Test func emptyBatchChangesNothing() {
+        let store = makeStore([doctor])
+        #expect(BatchChanges().isEmpty && !BatchChanges(estimatedMinutes: 0).isEmpty)
+        store.batchEdit(ids: [doctor.id], changes: BatchChanges())
+        #expect(store.tasks[0].priority == .p1 && store.tasks[0].status == .inProgress)
+    }
 }

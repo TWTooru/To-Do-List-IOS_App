@@ -23,7 +23,7 @@ public struct RootView: View {
         }
         .alert(
             store.alert?.title ?? "",
-            isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } }),
+            isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.dismissAlert() } }),
             presenting: store.alert
         ) { _ in
             Button("好", role: .cancel) {}

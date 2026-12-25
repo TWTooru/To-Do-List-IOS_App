@@ -17,7 +17,7 @@ public enum StoreAlert: Equatable, Sendable {
     case loadFailed(backupName: String)
     case backupFailed
     case saveFailed
-    case alarmFailed(taskTitle: String)
+    case alarmFailed(taskTitles: [String])
 
     public var title: String {
         switch self {
@@ -34,8 +34,9 @@ public enum StoreAlert: Equatable, Sendable {
             return "資料檔無法讀取，也無法備份。為了保留原檔，這次的變更不會儲存。"
         case .saveFailed:
             return "儲存失敗，變更可能在關閉 App 後遺失。"
-        case .alarmFailed(let taskTitle):
-            return "「\(taskTitle)」的鬧鐘沒有設定成功，不會響。"
+        case .alarmFailed(let taskTitles):
+            let names = taskTitles.map { "「\($0)」" }.joined(separator: "、")
+            return "\(names)的鬧鐘沒有設定成功，不會響。"
         }
     }
 }
@@ -48,7 +49,12 @@ public final class TaskStore {
 
     public private(set) var lastDeletion: DeletedBatch?
 
-    public var alert: StoreAlert?
+    /// 儲存問題比較嚴重，先顯示；關掉後再顯示鬧鐘問題
+    public var alert: StoreAlert? {
+        storageAlert ?? (failedAlarmTitles.isEmpty ? nil : .alarmFailed(taskTitles: failedAlarmTitles))
+    }
+    private var storageAlert: StoreAlert?
+    private var failedAlarmTitles: [String] = []
 
     public let alarms: AlarmCoordinator
 
@@ -80,10 +86,17 @@ public final class TaskStore {
             self.storageURL = docs.appendingPathComponent("tasks.json")
         }
         load()
-        self.alarms.onFailure = { [weak self] title in
-            // 儲存問題比較嚴重，不要蓋掉；沒響的鬧鐘在清單上也看得出來
-            guard let self, alert == nil else { return }
-            alert = .alarmFailed(taskTitle: title)
+        self.alarms.onFailure = { [weak self] titles in
+            guard let self else { return }
+            failedAlarmTitles += titles.filter { !self.failedAlarmTitles.contains($0) }
+        }
+    }
+
+    public func dismissAlert() {
+        if storageAlert != nil {
+            storageAlert = nil
+        } else {
+            failedAlarmTitles = []
         }
     }
 
@@ -109,6 +122,7 @@ public final class TaskStore {
         let oldStatus = tasks[index].status
         tasks[index] = updated
         statusDidChange(id: task.id, from: oldStatus)
+        alarms.reportFailureAgain(id: task.id)
         save()
     }
 
@@ -213,6 +227,30 @@ public final class TaskStore {
 
     // MARK: - Batch Actions
 
+    /// 狀態最後才改，完成時排出的下一次才會用到其他新內容
+    public func batchEdit(ids: Set<UUID>, changes: BatchChanges) {
+        if let priority = changes.priority {
+            batchUpdatePriority(ids: ids, priority: priority)
+        }
+        if let tag = changes.addedTag {
+            batchAddTag(ids: ids, tag: tag)
+        }
+        if let tag = changes.removedTag {
+            batchRemoveTag(ids: ids, tag: tag)
+        }
+        switch changes.dueDate {
+        case .set(let date): batchSetDueDate(ids: ids, dueDate: date)
+        case .clear: batchSetDueDate(ids: ids, dueDate: nil)
+        case nil: break
+        }
+        if let minutes = changes.estimatedMinutes {
+            batchSetEstimate(ids: ids, minutes: minutes)
+        }
+        if let status = changes.status {
+            batchUpdateStatus(ids: ids, status: status)
+        }
+    }
+
     public func batchUpdateStatus(ids: Set<UUID>, status: TaskStatus) {
         let now = now()
         // 排出或收回下一次會改變索引，所以改完狀態再逐一處理
@@ -294,7 +332,7 @@ public final class TaskStore {
     private func save() {
         defer { refreshAlarms() }
         guard !isSavingBlocked else {
-            alert = .backupFailed
+            storageAlert = .backupFailed
             return
         }
         do {
@@ -303,7 +341,7 @@ public final class TaskStore {
             let data = try encoder.encode(tasks)
             try data.write(to: storageURL, options: .atomic)
         } catch {
-            alert = .saveFailed
+            storageAlert = .saveFailed
         }
     }
 
@@ -332,10 +370,10 @@ public final class TaskStore {
         let name = "tasks-backup-\(formatter.string(from: Date()))-\(UUID().uuidString.prefix(8)).json"
         do {
             try copyFile(storageURL, storageURL.deletingLastPathComponent().appendingPathComponent(name))
-            alert = .loadFailed(backupName: name)
+            storageAlert = .loadFailed(backupName: name)
         } catch {
             isSavingBlocked = true
-            alert = .backupFailed
+            storageAlert = .backupFailed
         }
     }
 }
